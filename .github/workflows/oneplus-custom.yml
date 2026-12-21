@@ -187,7 +187,7 @@ on:
           - SukiSU-Nova
           - BakaSU
           - FinaSU
-        default: FinaSU
+        default: SukiSU-Nova
       build_channel:
         description: '构建管理器通道'
         required: false
@@ -200,12 +200,12 @@ on:
         description: '自定义内核版本名'
         required: false
         type: string
-        default: ''
+        default: 'android16-5-gf1bdb13583da-ab13761046-4k'
       build_timestamp:
         description: '自定义构建时间（留空=自动获取当前北京时间）（示例 Mon Jul 20 18:34:35 UTC 2026）'
         required: false
         type: string
-        default: ''
+        default: 'Wed Jul  9 10:22:53 UTC 2025'
       enable_bbg:
         description: '启用 BBG 基带保护'
         required: false
@@ -225,12 +225,12 @@ on:
         description: '启用 NoMount 挂载元模块（需单独刷入配套模块）'
         required: false
         type: boolean
-        default: false
+        default: true
       enable_droidspaces_ntsync:
         description: '启用 Droidspaces 容器 & NTSync'
         required: false
         type: boolean
-        default: false
+        default: true
       optimize_level:
         description: '编译器优化级别'
         required: true

@@ -93,7 +93,7 @@ on:
         description: '选择要构建的设备（A16）'
         required: false
         type: choice
-        default: '不构建 (A16)'
+        default: 'OnePlus-15-6.12.23 (A16)'
         options:
           - '不构建 (A16)'
           - "OnePlus-Ace2-5.10.236 (A16)"

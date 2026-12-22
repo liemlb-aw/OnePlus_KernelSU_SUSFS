@@ -2516,20 +2516,6 @@ runs:
         CONFIG_IP6_NF_TARGET_MASQUERADE=y
         EOF
 
-    - name: Ensure devtmpfs for first-stage mount
-      shell: bash
-      # 唯一需要无条件保证的选项。Droidspaces 步骤在 ds=false 时整体跳过，
-      # 而 DEVTMPFS 一旦缺失，ueventd 建不出 /dev/block/by-name/*，
-      # first-stage mount 失败，刷入后卡开机第一屏（无 panic、无 pstore）。
-      #
-      # 除这一项外不要在这里追加任何“顺手对齐”的配置：厂商 defconfig 片段
-      # 与 vendor 分区预编译 .ko 是按原厂布局构建的，额外改动 SYSVIPC /
-      # USER_NS / BT / TLS 等都会漂移 kABI，表现为模块 CRC 校验失败、
-      # Exec format error、声卡反复 probe defer 等功能性故障。
-      run: |
-        set -euo pipefail
-        echo "CONFIG_DEVTMPFS=y" >> "$COMMON_KERNEL_FOLDER/arch/arm64/configs/gki_defconfig"
-
     - name: Add Droidspaces support
       shell: bash
       # 与上游保持一致：整个步骤（含 kABI 补丁）只在 ds=true 时执行。

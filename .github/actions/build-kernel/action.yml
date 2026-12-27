@@ -1445,8 +1445,10 @@ runs:
           bash "$GITHUB_WORKSPACE/scripts/sukisu_uapi_sync/sync.sh" "$KSU_FOLDER"
         fi
 
-        python3 "$GITHUB_WORKSPACE/scripts/susfs_compat/preserve_seccomp.py" \
-          SukiSU-Nova "$KSU_FOLDER/kernel/hook/setuid_hook.c"
+        if [ "$OP_SUSFS" = true ]; then
+          python3 "$GITHUB_WORKSPACE/scripts/susfs_compat/preserve_seccomp.py" \
+            SukiSU-Nova "$KSU_FOLDER/kernel/hook/setuid_hook.c"
+        fi
 
         # 旧版 SukiSU 的 compat.mk 仅以 security.h 是否含 "struct selinux_state "
         # 推断 avc_has_perm() 是否带 selinux_state 参数。6.6 / 6.12 的 security.h
@@ -1531,6 +1533,15 @@ runs:
         
         echo "Add SukiSU-Nova Configuration Settings"
         "$COMMON_KERNEL_FOLDER/scripts/config" --file "$COMMON_KERNEL_FOLDER/arch/arm64/configs/gki_defconfig" -e KSU
+        if [ "$OP_SUSFS" = false ] && \
+           grep -q '^config KSU_TAMPER_SYSCALL_TABLE$' "$KSU_FOLDER/kernel/Kconfig" && \
+           [ -f "$KSU_FOLDER/kernel/core/boot.c" ] && \
+           grep -q 'ksu_syscall_table_hook_init();' "$KSU_FOLDER/kernel/core/boot.c"; then
+          "$COMMON_KERNEL_FOLDER/scripts/config" --file "$COMMON_KERNEL_FOLDER/arch/arm64/configs/gki_defconfig" \
+            -d KSU_SUSFS -d KSU_HACK_ARM64_BRANCH_LINK -e KSU_TAMPER_SYSCALL_TABLE
+          echo "SUKISU_REQUIRE_SYSCALL_HOOK=true" >> "$GITHUB_ENV"
+          echo "Enabled SukiSU syscall-table hooks without SUSFS"
+        fi
         
         echo "SukiSU-Nova" >> "${ARTIFACTS_FOLDER}/${OP_MODEL}_${OP_OS_VERSION}.txt"
         echo "$KSU_VERSION" >> "${ARTIFACTS_FOLDER}/${OP_MODEL}_${OP_OS_VERSION}.txt"
@@ -3175,6 +3186,13 @@ runs:
         fi
 
         make LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" O="$OUT" olddefconfig
+
+        if [ "${SUKISU_REQUIRE_SYSCALL_HOOK:-false}" = true ]; then
+          grep -qx 'CONFIG_KSU_TAMPER_SYSCALL_TABLE=y' "$OUT/.config" || {
+            echo "::error::SukiSU syscall-table hooks were not enabled by Kconfig"
+            exit 1
+          }
+        fi
 
         # Kbuild decides whether to include preinit when parsing the driver.
         # Prepare its UAPI headers before Image even with a warm or disabled cache.

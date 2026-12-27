@@ -1758,35 +1758,50 @@ runs:
           echo "🔧 compat: FinaSU KSU_KERNEL_DIR wildcard-guarded against 6.12 relative \$(src)"
         fi
 
-        # FinaSU 内置实现尚未接入 SUSFS 2.4.0 新增的 sus_path UID 过滤。
-        # 按其官方 driver patch 补齐 supercall 和包变更时的 UID 表刷新；只改
-        # 检出副本，版本计算仍基于原始上游提交。
-        if [ -f KernelSU/kernel/extension/susfs.c ] && \
-           [ -f KernelSU/kernel/manager/pkg_observer.c ]; then
+        # Integrate SUSFS path UID filter support into all KSU variants
+        # FinaSU 5b83330b (2026-10-23): adds driver-side supercall
+        # KernelSU/KernelSU-Next/SukiSU-Nova/BakaSU: need manager-side parsing
+        # All variants: add susfs_parse_sus_path_app_strings() to pkg_observer.c
+        if [ -f KernelSU/kernel/manager/pkg_observer.c ]; then
           PY=python3
           "$PY" -c '' >/dev/null 2>&1 || PY=python
           "$PY" <<'PY'
         from pathlib import Path
-        p = Path("KernelSU/kernel/extension/susfs.c")
-        s = p.read_text(encoding="utf-8")
-        old = "    case CMD_SUSFS_ADD_SUS_PATH_LOOP:\n        susfs_add_sus_path_loop(arg);\n        return 0;\n"
-        new = old + "    case CMD_SUSFS_SET_SUS_PATH_UID_FILTER:\n        susfs_set_sus_path_uid_filter(arg);\n        return 0;\n"
-        if s.count(old) != 1:
-            raise SystemExit("FinaSU sus_path supercall anchor changed")
-        p.write_text(s.replace(old, new, 1), encoding="utf-8")
-
         p = Path("KernelSU/kernel/manager/pkg_observer.c")
         s = p.read_text(encoding="utf-8")
+        
+        # Check if path parsing is already integrated
+        if 'susfs_parse_sus_path_app_strings' in s:
+            print("SUSFS path parsing already integrated")
+            Path("KernelSU/kernel/manager/pkg_observer.c").write_text(s, encoding="utf-8")
+            exit(0)
+        
+        # For all variants: add path parsing after priority parsing
         old = "    susfs_parse_priority_app_strings();\n#endif\n"
         new = old + "#ifdef CONFIG_KSU_SUSFS_SUS_PATH\n    susfs_parse_sus_path_app_strings();\n#endif\n"
         if s.count(old) != 1:
-            raise SystemExit("FinaSU package observer filter anchor changed")
+            raise SystemExit("SUSFS path parsing anchor not found (expected exactly 1 match)")
         p.write_text(s.replace(old, new, 1), encoding="utf-8")
+        
+        # For FinaSU: also add the driver-side supercall handler
+        ext_path = Path("KernelSU/kernel/extension/susfs.c")
+        if ext_path.is_file():
+            ext_s = ext_path.read_text(encoding="utf-8")
+            if 'CMD_SUSFS_SET_SUS_PATH_UID_FILTER' not in ext_s:
+                old_ext = "    case CMD_SUSFS_ADD_SUS_PATH_LOOP:\n        susfs_add_sus_path_loop(arg);\n        return 0;\n"
+                new_ext = old_ext + "    case CMD_SUSFS_SET_SUS_PATH_UID_FILTER:\n        susfs_set_sus_path_uid_filter(arg);\n        return 0;\n"
+                if ext_s.count(old_ext) != 1:
+                    raise SystemExit("FinaSU sus_path supercall anchor not found (expected exactly 1 match)")
+                ext_path.write_text(ext_s.replace(old_ext, new_ext, 1), encoding="utf-8")
+                print("Added FinaSU driver-side supercall handler")
         PY
-          grep -q 'case CMD_SUSFS_SET_SUS_PATH_UID_FILTER:' KernelSU/kernel/extension/susfs.c \
-            && grep -q 'susfs_parse_sus_path_app_strings();' KernelSU/kernel/manager/pkg_observer.c \
-            || { echo "::error::FinaSU path UID filter integration failed"; exit 1; }
-          echo "compat: connected the SUSFS path UID filter to FinaSU"
+          grep -q 'susfs_parse_sus_path_app_strings();' KernelSU/kernel/manager/pkg_observer.c \
+            || { echo "::error::SUSFS path parsing integration failed"; exit 1; }
+          if [ -f KernelSU/kernel/extension/susfs.c ]; then
+            grep -q 'CMD_SUSFS_SET_SUS_PATH_UID_FILTER' KernelSU/kernel/extension/susfs.c \
+              || { echo "::warning::FinaSU driver-side path supercall handler not found"; }
+          fi
+          echo "✅ SUSFS path UID filter integrated into manager"
         fi
 
         # 内核完整版本号（KSU_VERSION_FULL，形如 v<tag>-<sha>@<branch>）分支段校准：

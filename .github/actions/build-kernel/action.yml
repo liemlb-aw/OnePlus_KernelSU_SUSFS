@@ -1445,7 +1445,12 @@ runs:
           bash "$GITHUB_WORKSPACE/scripts/sukisu_uapi_sync/sync.sh" "$KSU_FOLDER"
         fi
 
-        if [ "$OP_SUSFS" = true ]; then
+        if [ "$OP_SUSFS" = false ] && \
+           ! grep -q 'ksu_seccomp_allow_cache' "$KSU_FOLDER/kernel/hook/setuid_hook.c"; then
+          python3 "$GITHUB_WORKSPACE/scripts/susfs_compat/preserve_seccomp.py" \
+            SukiSU-Nova "$KSU_FOLDER/kernel/hook/setuid_hook.c" \
+            "$KSU_FOLDER/kernel/feature/sucompat.c"
+        else
           python3 "$GITHUB_WORKSPACE/scripts/susfs_compat/preserve_seccomp.py" \
             SukiSU-Nova "$KSU_FOLDER/kernel/hook/setuid_hook.c"
         fi

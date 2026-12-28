@@ -47,6 +47,30 @@ def preserve_sukisu_cred(source: str) -> str:
     return source
 
 
+def preserve_sukisu_sucompat(source: str) -> str:
+    old = (
+        "\tif (likely(ksu_is_seccomp_enabled()))\n"
+        "\t\treturn false;\n\n"
+        "\t// pass through tagged task from setuid hook\n"
+        "\tif (test_thread_flag(TIF_KSU_MANAGED))\n"
+        "\t\tgoto check_ptr;\n"
+    )
+    new = (
+        "\tif (likely(ksu_is_seccomp_enabled()) &&\n"
+        "\t    !(test_thread_flag(TIF_KSU_MANAGED) &&\n"
+        "\t      __ksu_is_allow_uid_for_current(current_uid().val)))\n"
+        "\t\treturn false;\n\n"
+        "\t// pass through tagged task from setuid hook\n"
+        "\tif (test_thread_flag(TIF_KSU_MANAGED))\n"
+        "\t\tgoto check_ptr;\n"
+    )
+    if source.count(new) == 1 and old not in source:
+        return source
+    if source.count(old) != 1 or new in source:
+        raise ValueError("unexpected SukiSU sucompat seccomp gate")
+    return source.replace(old, new, 1)
+
+
 def preserve_seccomp(source: str, variant: str) -> str:
     sukisu = variant == "SukiSU-Nova"
     if sukisu and "ksu_seccomp_allow_cache" in source and not DISABLE.search(source):
@@ -69,14 +93,26 @@ def preserve_seccomp(source: str, variant: str) -> str:
 
 
 if __name__ == "__main__":
-    variant, filename = sys.argv[1:]
+    variant, filename, *sucompat_files = sys.argv[1:]
+    if len(sucompat_files) > 1 or (
+        sucompat_files and variant != "SukiSU-Nova"
+    ):
+        sys.exit("::error::unexpected sucompat argument")
     path = Path(filename)
     original = path.read_text(encoding="utf-8")
     try:
         updated = preserve_seccomp(original, variant)
+        if sucompat_files:
+            sucompat_path = Path(sucompat_files[0])
+            sucompat_original = sucompat_path.read_text(encoding="utf-8")
+            sucompat_updated = preserve_sukisu_sucompat(sucompat_original)
     except ValueError as error:
         sys.exit(f"::error::{variant} {path.name}: {error}")
     if updated != original:
         path.write_text(updated, encoding="utf-8", newline="\n")
+    if sucompat_files and sucompat_updated != sucompat_original:
+        sucompat_path.write_text(
+            sucompat_updated, encoding="utf-8", newline="\n"
+        )
     scope = "manager and allowed apps" if variant == "SukiSU-Nova" else "manager"
     print(f"{variant}: preserving inherited seccomp filters for the {scope}")
